@@ -1,6 +1,9 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
+from google import genai
+from google.genai import types
+import prvt
 
 
 
@@ -8,8 +11,7 @@ def year_temperatures_plot(country : str, mode : str, dataset : pd.DataFrame):
     #Filtro per la nazione assegnata
     country_temps = dataset[dataset["Country"] == country].dropna()
     # Asse x: Anni
-    years = list(set(x.year for x in pd.to_datetime(country_temps["dt"])))
-    print(years)
+    years = list(set(x.year for x in pd.to_datetime(country_temps["dt"]) if x.year >= 1980))
     avg_temps = []
     # Asse y: Massima temperatura ogni anno
     for y in years:
@@ -85,6 +87,42 @@ def burnt_areas_plot(country : str, dataset : pd.DataFrame):
     plt.ylabel("Aree incendiate")
     plt.title(f"Evoluzione aree incendiate {country}")
     plt.show()
+
+def report_generator(country : str, year : int, dataset_temps_country : pd.DataFrame, dataset_nfires : pd.DataFrame, 
+                     dataset_burntareas : pd.DataFrame):
+
+    id_to_countries = { "Portugal": "PRT", "Spain": "ESP", "France": "FRA", "Italy": "ITA",
+                        "Greece": "GRC", "Algeria": "DZA", "Austria": "AUT", "Bulgaria": "BGR",
+                        "Croatia": "HRV", "Cyprus": "CYP", "Czech Republic": "CZE", "Estonia": "EST",
+                        "Finland": "FIN", "Germany": "DEU", "Hungary": "HUN", "Latvia": "LVA",
+                        "Lebanon": "LBN", "Lithuania": "LTU", "Morocco": "MAR", "Netherlands (Europe)": "NLD",
+                        "Macedonia": "MKD", "Norway": "NOR", "Poland": "POL", "Romania": "ROU",
+                        "Serbia": "SRB", "Slovakia": "SVK", "Slovenia": "SVN", "Sweden": "SWE",
+                        "Switzerland": "CHE", "Turkey": "TUR", "Ukraine": "UKR"
+                      }
+    country_id = id_to_countries.get(country)     
+    n_fires = int(dataset_nfires.loc[dataset_nfires["Year"] == year, country_id].iloc[0])
+    burnt_area = int(dataset_burntareas.loc[dataset_burntareas["Year"] == year, country_id].iloc[0])
+
+    country_temps = dataset_temps_country[dataset_temps_country["Country"] == country].dropna()
+    temps_year = country_temps.loc[pd.to_datetime(country_temps["dt"]).dt.year == year, ["dt", "AverageTemperature"]]
+    temps_year_str = ""
+    for i in range (len(temps_year)):
+        temps_year_str += f"{str(temps_year["dt"].iloc[i])} : {str(temps_year["AverageTemperature"].iloc[i])}\n"
+
+
+
+    client = genai.Client(api_key=prvt.GEMINI_API_KEY)
+    prompt = f"Generami un reportage sulla situazione degli incendi di un determinato paese in un determinato anno. Di seguito," \
+    f"ti fornirò la nazione, l'anno e le temperature medie in quell' anno, oltre che il numero di incendi e la dimensione totale di aree incendiate. Spiegami se vi è una correlazione effettiva tra temperatura media rilevata, quantità di incendi e aree incendiate, parlami di eventuali" \
+    f"incendi noti in quell' anno in quella nazione." \
+    f"Anno: {year} | Nazione: {country} | Temperature medie: {temps_year_str} | Numero di incendi: {n_fires} | Dimensione aree incendiate (in ettari): {burnt_area}. Fammi anche un breve confronto rispetto ad alcuni reportage che hai già generato."
+    
+    response = client.models.generate_content(
+    model = "gemini-3.5-flash-lite",
+    contents = prompt)
+
+    print(response.text)
 
 
 

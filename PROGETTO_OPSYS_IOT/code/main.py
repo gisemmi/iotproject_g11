@@ -6,14 +6,17 @@ import numpy as np
 import functionalities as funcs
 
 
+
 if __name__ == "__main__":
 
-    dataset = pd.read_csv("../../dataset/GlobalLandTemperaturesByCountry.csv")
+    global_land_temps_country = pd.read_csv("../../dataset/GlobalLandTemperaturesByCountry.csv")
+    global_land_temps_city = pd.read_csv("../../dataset/GlobalLandTemperaturesByCity.csv")
+    n_of_fires = pd.read_csv("../../dataset/forest-fires-n-of-fires.csv", sep=";")
+    burnt_areas = pd.read_csv("../../dataset/forest-fires-burntarea.csv", sep=";")
     c = "Italy"
-    m = "AVG"
-    y = 1743
+    m = "MAX"
+    y = 2002
 
-    #burnt_area_plot(c, dataset)
-    #year_temperatures_plot(c, dataset=dataset)
-    funcs.year_temperatures_plot(c, m, dataset)
+    
+    funcs.report_generator(c, y, global_land_temps_country, n_of_fires, burnt_areas)
 
