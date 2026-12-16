@@ -1,1 +1,4 @@
 code/prvt.py
+.venv/
+venv/
+__pycache__/
