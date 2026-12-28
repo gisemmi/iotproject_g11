@@ -5,9 +5,12 @@ from tkinter.scrolledtext import ScrolledText
 import matplotlib.pyplot as plt  # type: ignore[reportMissingModuleSource]
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg  # type: ignore[reportMissingModuleSource]
 
-# Interruttore modalità test (nel Blocco 3 aggiungeremo l'import condizionale di mock_functionalities / functionalities)
-USE_MOCK = True
+import funzioni_mock as funcs #attualmente il programma usa le funzioni mock
+                              #appena sono pronte le funzioni vere e proprie basta
+                              #cambiare questa riga con: import functionalities as funcs
 
+
+# 2. Mappatura Nomi Paesi -> Codici ISO (per i grafici EFFIS)
 ID_TO_COUNTRIES = {
     "Portugal": "PRT", "Spain": "ESP", "France": "FRA", "Italy": "ITA",
     "Greece": "GRC", "Algeria": "DZA", "Austria": "AUT", "Bulgaria": "BGR",
@@ -20,26 +23,22 @@ ID_TO_COUNTRIES = {
     "Ukraine": "UKR"
 }
 
-
 class ClimateFireApp:
     def __init__(self, root: tk.Tk, datasets: dict | None = None):
         self.root = root
         self.root.title("Analisi Evoluzione Temperature e Incendi Boschivi - Gruppo G-11")
-        self.root.geometry("1120x720")  # Dimensione iniziale (larghezza x altezza in pixel)
-        self.root.minsize(950, 620)     # Impedisce di rimpicciolirla troppo
+        self.root.geometry("1120x720")
+        self.root.minsize(950, 620)
 
-        # Salviamo i 4 DataFrame (in modalità mock restano None)
         self.datasets = datasets or {}
         self.df_temps_country = self.datasets.get("temps_country")
         self.df_temps_city = self.datasets.get("temps_city")
         self.df_nfires = self.datasets.get("n_fires")
         self.df_burntareas = self.datasets.get("burnt_areas")
 
-        # Riferimenti per sostituire e pulire i grafici Matplotlib nei prossimi blocchi
         self.current_canvas = None
         self.current_fig = None
 
-        # Liste dei valori per i menu a tendina
         if self.df_nfires is not None and "Year" in self.df_nfires.columns:
             self.anni_disponibili = sorted(
                 self.df_nfires["Year"].dropna().astype(int).unique().tolist()
@@ -52,11 +51,11 @@ class ClimateFireApp:
         self._setup_styles()
         self._build_layout()
 
+    # --- Stili e colori ---
     def _setup_styles(self):
         style = ttk.Style()
         style.theme_use("clam")
 
-        # Palette colori della dashboard
         self.bg_header = "#1b2836"
         self.bg_sidebar = "#243447"
         self.bg_main = "#f0f2f5"
@@ -96,7 +95,6 @@ class ClimateFireApp:
         )
 
     def _build_layout(self):
-        # --- 1. INTESTAZIONE IN ALTO ---
         header = tk.Frame(self.root, bg=self.bg_header, height=52)
         header.pack(side="top", fill="x")
         header.pack_propagate(False)
@@ -119,8 +117,7 @@ class ClimateFireApp:
             font=("Segoe UI", 9, "bold"),
         ).pack(side="right", padx=20)
 
-        # --- 2. BARRA DI STATO IN BASSO ---
-        self.status_var = tk.StringVar(value="Pronto (layout caricato).")
+        self.status_var = tk.StringVar(value="Pronto.")
         status_bar = tk.Label(
             self.root,
             textvariable=self.status_var,
@@ -135,7 +132,6 @@ class ClimateFireApp:
         )
         status_bar.pack(side="bottom", fill="x")
 
-        # --- 3. BARRA LATERALE SINISTRA (FILTRI E PULSANTI) ---
         sidebar = ttk.Frame(self.root, style="Sidebar.TFrame", padding=16, width=280)
         sidebar.pack(side="left", fill="y")
         sidebar.pack_propagate(False)
@@ -177,17 +173,36 @@ class ClimateFireApp:
             anchor="w", pady=(4, 8)
         )
 
-        # I comandi (command=...) verranno collegati nel Blocco 3
-        self.btn_temp = ttk.Button(sidebar, text="Evoluzione Temperature", style="Action.TButton")
+        self.btn_temp = ttk.Button(
+            sidebar,
+            text="Evoluzione Temperature",
+            style="Action.TButton",
+            command=self.run_year_temperatures,
+        )
         self.btn_temp.pack(fill="x", pady=4)
 
-        self.btn_cities = ttk.Button(sidebar, text="Città sopra media nazionale", style="Action.TButton")
+        self.btn_cities = ttk.Button(
+            sidebar,
+            text="Città sopra media nazionale",
+            style="Action.TButton",
+            command=self.run_cities_avgtemp,
+        )
         self.btn_cities.pack(fill="x", pady=4)
 
-        self.btn_fires = ttk.Button(sidebar, text="Numero Incendi (EFFIS)", style="Action.TButton")
+        self.btn_fires = ttk.Button(
+            sidebar,
+            text="Numero Incendi (EFFIS)",
+            style="Action.TButton",
+            command=self.run_n_fires,
+        )
         self.btn_fires.pack(fill="x", pady=4)
 
-        self.btn_burnt = ttk.Button(sidebar, text="Aree Incendiate (EFFIS)", style="Action.TButton")
+        self.btn_burnt = ttk.Button(
+            sidebar,
+            text="Aree Incendiate (EFFIS)",
+            style="Action.TButton",
+            command=self.run_burnt_areas,
+        )
         self.btn_burnt.pack(fill="x", pady=4)
 
         ttk.Separator(sidebar, orient="horizontal").pack(fill="x", pady=14)
@@ -195,10 +210,14 @@ class ClimateFireApp:
             anchor="w", pady=(0, 8)
         )
 
-        self.btn_report = ttk.Button(sidebar, text="Genera Report Gemini AI", style="AI.TButton")
+        self.btn_report = ttk.Button(
+            sidebar,
+            text="Genera Report Gemini AI",
+            style="AI.TButton",
+            command=self.run_report_generator,
+        )
         self.btn_report.pack(fill="x", pady=4)
 
-        # --- 4. AREA PRINCIPALE DESTRA (GRAFICO + REPORT) ---
         main_area = tk.Frame(self.root, bg=self.bg_main, padx=15, pady=15)
         main_area.pack(side="right", fill="both", expand=True)
 
@@ -240,10 +259,146 @@ class ClimateFireApp:
             "per ottenere l'analisi comparativa tra temperature mensili e incendi.",
         )
 
+    # --- Funzione per ottenere i parametri selezionati ---
+    def _get_selected_params(self) -> tuple[str, int, str]:
+        country = self.combo_country.get()
+        year_str = self.combo_year.get()
+        mode = self.mode_var.get()
+
+        if not country or not year_str:
+            raise ValueError("Seleziona sia una nazione sia un anno.")
+        return country, int(year_str), mode
+
+    # --- Funzione di visualizzazione dei grafici ---
+    def _display_figure(self, fig):
+        if fig is None:
+            raise ValueError(
+                "La funzione di plot non ha restituito alcuna figura Matplotlib "
+                "(verifica che termini con 'return fig')."
+            )
+
+        if self.current_canvas is not None:
+            self.current_canvas.get_tk_widget().destroy()
+            self.current_canvas = None
+
+        if self.current_fig is not None:
+            plt.close(self.current_fig)
+            self.current_fig = None
+
+        self.current_fig = fig
+        self.current_canvas = FigureCanvasTkAgg(fig, master=self.chart_container)
+        self.current_canvas.draw()
+        self.current_canvas.get_tk_widget().pack(fill="both", expand=True)
+
+    # --- Funzione di generazione grafico temperature ---
+    def run_year_temperatures(self):
+        try:
+            country, _, mode = self._get_selected_params()
+            fig = funcs.year_temperatures_plot(country, mode, dataset=self.df_temps_country)
+            self._display_figure(fig)
+            self.status_var.set(f"Visualizzazione: Temperature {country} ({mode}).")
+        except Exception as exc:
+            messagebox.showerror("Errore grafico temperature", str(exc))
+            self.status_var.set("Errore durante la generazione del grafico temperature.")
+
+    # --- Funzione di generazione grafico città sopra media nazionale ---
+    def run_cities_avgtemp(self):
+        try:
+            country, year, _ = self._get_selected_params()
+            fig = funcs.cities_avgtemp_plot(country, year, dataset=self.df_temps_city)
+            self._display_figure(fig)
+            self.status_var.set(f"Visualizzazione: Città sopra media ({country} - {year}).")
+        except Exception as exc:
+            messagebox.showerror("Errore grafico città", str(exc))
+            self.status_var.set("Errore durante la generazione del grafico città.")
+
+    # --- Funzione di generazione grafico numero incendi ---
+    def run_n_fires(self):
+        try:
+            country, _, _ = self._get_selected_params()
+            country_iso = ID_TO_COUNTRIES.get(country)
+            if not country_iso:
+                raise ValueError(f"Codice ISO non trovato per '{country}'.")
+
+            fig = funcs.n_fires_plot(country_iso, dataset=self.df_nfires)
+            self._display_figure(fig)
+            self.status_var.set(f"Visualizzazione: Numero incendi ({country} - {country_iso}).")
+        except Exception as exc:
+            messagebox.showerror("Errore grafico incendi", str(exc))
+            self.status_var.set("Errore durante la generazione del grafico incendi.")
+
+    # --- Funzione di generazione grafico aree incendiate ---
+    def run_burnt_areas(self):
+        try:
+            country, _, _ = self._get_selected_params()
+            country_iso = ID_TO_COUNTRIES.get(country)
+            if not country_iso:
+                raise ValueError(f"Codice ISO non trovato per '{country}'.")
+
+            fig = funcs.burnt_areas_plot(country_iso, dataset=self.df_burntareas)
+            self._display_figure(fig)
+            self.status_var.set(f"Visualizzazione: Aree incendiate ({country} - {country_iso}).")
+        except Exception as exc:
+            messagebox.showerror("Errore grafico aree incendiate", str(exc))
+            self.status_var.set("Errore durante la generazione del grafico aree incendiate.")
+
+    # --- Funzione di generazione report AI ---
+    def run_report_generator(self):
+        try:
+            country, year, _ = self._get_selected_params()
+        except Exception as exc:
+            messagebox.showerror("Parametri non validi", str(exc))
+            return
+
+        self.btn_report.config(state="disabled")
+        self.status_var.set(f"Generazione report AI per {country} ({year}) in corso...")
+        self.report_box.delete("1.0", tk.END)
+        self.report_box.insert(tk.END, f"Elaborazione report per {country} ({year}) in corso...")
+
+        # Funzione per aggiornare l'interfaccia utente dopo la generazione del report
+        def update_ui(text: str, status: str, is_error: bool = False):
+            self.report_box.delete("1.0", tk.END)
+            self.report_box.insert(tk.END, text)
+            self.btn_report.config(state="normal")
+            self.status_var.set(status)
+            if is_error:
+                messagebox.showerror("Errore Report AI", text)
+
+        # Funzione worker per eseguire la generazione del report in un thread separato
+        def worker():
+            try:
+                report_text = funcs.report_generator(
+                    country,
+                    year,
+                    dataset_temps_country=self.df_temps_country,
+                    dataset_nfires=self.df_nfires,
+                    dataset_burntareas=self.df_burntareas,
+                )
+                self.root.after(
+                    0, update_ui, report_text, f"Report AI completato per {country} ({year})."
+                )
+            except Exception as exc:
+                self.root.after(
+                    0,
+                    update_ui,
+                    f"Errore durante la generazione del report:\n{exc}",
+                    "Errore durante la generazione del report AI.",
+                    True,
+                )
+
+        threading.Thread(target=worker, daemon=True).start()
+
 
 def avvia_gui(datasets: dict | None = None):
     root = tk.Tk()
     ClimateFireApp(root, datasets=datasets)
+
+    def on_close():
+        plt.close("all")  # Chiude tutte le figure Matplotlib in memoria
+        root.quit()       # Ferma il mainloop() di Tkinter
+        root.destroy()    # Chiude definitivamente la finestra
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
     root.mainloop()
 
 
